@@ -28,6 +28,9 @@ export interface ICategory {
 export interface IProductTag {
   id: number;
   name: string;
+  // lowercase hex, e.g. "#ffe46b"
+  bg_color: string;
+  text_color: string;
 }
 
 export interface IRecipient {

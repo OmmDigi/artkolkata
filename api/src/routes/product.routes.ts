@@ -29,6 +29,7 @@ import {
   // getSingleProduct,
   updateCateogry,
   updateProduct,
+  updateProductTag,
   updateRecipient,
   updateReviewStatus,
   updateSubCateogry,
@@ -47,8 +48,10 @@ export const productRoute = Router();
 
 // A product response is assembled from its category, sub category, images,
 // variant prices and approved reviews, so it has to die when any of those move.
+// PRODUCT_TAGS because product responses carry each tag's colours (tag_details)
 const PRODUCT_READ_TAGS = [
   CACHE_TAGS.PRODUCTS,
+  CACHE_TAGS.PRODUCT_TAGS,
   CACHE_TAGS.CATEGORIES,
   CACHE_TAGS.SUB_CATEGORIES,
   CACHE_TAGS.REVIEWS,
@@ -87,6 +90,12 @@ productRoute
     getProductTagList,
   )
   .post("/tags", rateLimits.adminWrite, isAuthorizedV2(["1-3"]), addProductTag)
+  .put(
+    "/tags/:id",
+    rateLimits.adminWrite,
+    isAuthorizedV2(["1-3"]),
+    updateProductTag,
+  )
   .delete(
     "/tags/:id",
     rateLimits.adminWrite,

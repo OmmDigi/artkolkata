@@ -4,6 +4,7 @@ import { Role } from "../types";
 import { doTransition } from "../utils/doTransition";
 import { ErrorHandler } from "../utils/ErrorHandler";
 import { isNumber } from "../utils/isNumber";
+import { TAG_DETAILS_EXPR } from "./productFilter.service";
 
 const CM_PER_INCH = 2.54;
 
@@ -44,8 +45,9 @@ export const getSingleProduct = async (productIdSlug: any, userRole : Role) => {
           WHERE status = ${REVIEW_STATUS_APPROVED}
           GROUP BY product_id
         )
-        SELECT 
+        SELECT
           p.*,
+          ${TAG_DETAILS_EXPR} AS tag_details,
           c.slug AS category_slug,
           COALESCE(JSON_AGG(pi ORDER BY pi.position ASC) FILTER (WHERE pi.id IS NOT NULL), '[]'::json) AS images,
           MAX(pr.rating) AS rating,

@@ -271,8 +271,25 @@ export const VDeleteReview = Joi.object({
   id: Joi.number().required(),
 });
 
+// a 6 digit hex, the only form <input type="color"> produces
+const VTagColor = Joi.string()
+  .trim()
+  .lowercase()
+  .pattern(/^#[0-9a-f]{6}$/i)
+  .messages({ "string.pattern.base": "{{#label}} must be a colour like #ffe46b" });
+
 export const VAddProductTag = Joi.object({
   name: Joi.string().trim().min(1).max(50).required().label("Tag name"),
+  // same as the product_tags column defaults in database.sql
+  bg_color: VTagColor.optional().default("#ffe46b").label("Background colour"),
+  text_color: VTagColor.optional().default("#6b3f00").label("Text colour"),
+});
+
+export const VUpdateProductTag = Joi.object({
+  id: Joi.number().integer().positive().required().label("Tag"),
+  name: Joi.string().trim().min(1).max(50).required().label("Tag name"),
+  bg_color: VTagColor.required().label("Background colour"),
+  text_color: VTagColor.required().label("Text colour"),
 });
 
 export const VAddNewRecipent = Joi.object({

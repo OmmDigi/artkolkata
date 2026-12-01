@@ -18,6 +18,7 @@ import {
   VDeleteReview,
   VUpdateCategory,
   VUpdateProducts,
+  VUpdateProductTag,
   VUpdateRecipent,
   VUpdateReviewStatus,
   VUpdateSubCategory,
@@ -35,6 +36,7 @@ import {
   buildProductSort,
   MAX_PRICE_EXPR,
   MIN_PRICE_EXPR,
+  TAG_DETAILS_EXPR,
   PRODUCT_PRICE_JOIN,
 } from "../services/productFilter.service";
 import { getProductFilters } from "../services/productFacet.service";
@@ -329,6 +331,7 @@ export const getProductList = asyncErrorHandler(
      p.slug,
      p.position,
      p.tags,
+     ${TAG_DETAILS_EXPR} AS tag_details,
      c.slug AS category_slug,
      c.name AS category_name,
      TO_CHAR(p.updated_at, 'DD Mon YYYY') AS updated_at,
@@ -552,7 +555,7 @@ const syncBundleItems = async (
 
 export const getProductTagList = asyncErrorHandler(async (_req, res) => {
   const { rows } = await pool.query(
-    "SELECT id, name FROM product_tags ORDER BY name ASC",
+    "SELECT id, name, bg_color, text_color FROM product_tags ORDER BY name ASC",
   );
 
   httpResponse(res, 200, "Product Tag List", rows);
@@ -562,11 +565,11 @@ export const addProductTag = asyncErrorHandler(async (req, res) => {
   const value = doValidate(VAddProductTag, req.body ?? {});
 
   const { rows, rowCount } = await pool.query(
-    `INSERT INTO product_tags (name)
-     VALUES ($1)
+    `INSERT INTO product_tags (name, bg_color, text_color)
+     VALUES ($1, $2, $3)
      ON CONFLICT DO NOTHING
-     RETURNING id, name`,
-    [value.name],
+     RETURNING id, name, bg_color, text_color`,
+    [value.name, value.bg_color, value.text_color],
   );
 
   // the unique index is on LOWER(name), so a conflict means the tag already
@@ -574,7 +577,8 @@ export const addProductTag = asyncErrorHandler(async (req, res) => {
   // only wants a tag it can select, and one already exists.
   if (rowCount === 0) {
     const { rows: existing } = await pool.query(
-      "SELECT id, name FROM product_tags WHERE LOWER(name) = LOWER($1)",
+      `SELECT id, name, bg_color, text_color
+       FROM product_tags WHERE LOWER(name) = LOWER($1)`,
       [value.name],
     );
 
@@ -583,6 +587,74 @@ export const addProductTag = asyncErrorHandler(async (req, res) => {
 
   await invalidateCache(CACHE_TAGS.PRODUCT_TAGS);
   httpResponse(res, 201, "New Tag Successfully Created", rows[0]);
+});
+
+// Renames a tag and sets its colours. The name is also the key inside
+// products.tags and what the website filters on, so a rename rewrites that key
+// on every product carrying the tag, in the same transaction.
+export const updateProductTag = asyncErrorHandler(async (req, res) => {
+  const value = doValidate(VUpdateProductTag, {
+    ...(req.body ?? {}),
+    id: req.params.id,
+  });
+
+  let updated: unknown = null;
+
+  await doTransition(async (client) => {
+    const { rows: current } = await client.query(
+      "SELECT name FROM product_tags WHERE id = $1 FOR UPDATE",
+      [value.id],
+    );
+
+    if (current.length === 0) throw new ErrorHandler(404, "Tag not found");
+
+    const oldName: string = current[0].name;
+
+    // the unique index is on LOWER(name), so another tag with the same
+    // spelling in any casing blocks the rename
+    const { rowCount: clashes } = await client.query(
+      "SELECT 1 FROM product_tags WHERE LOWER(name) = LOWER($1) AND id <> $2",
+      [value.name, value.id],
+    );
+
+    if (clashes) {
+      throw new ErrorHandler(409, `A tag named "${value.name}" already exists`);
+    }
+
+    const { rows } = await client.query(
+      `UPDATE product_tags
+       SET name = $1, bg_color = $2, text_color = $3
+       WHERE id = $4
+       RETURNING id, name, bg_color, text_color`,
+      [value.name, value.bg_color, value.text_color, value.id],
+    );
+
+    updated = rows[0];
+
+    if (oldName === value.name) return;
+
+    // matched case insensitively, the same way the catalogue is, so a product
+    // saved with "best seller" follows a rename of "Best Seller" too
+    await client.query(
+      `UPDATE products p
+       SET tags = (
+         SELECT jsonb_object_agg(
+           CASE WHEN LOWER(e.key) = LOWER($1) THEN $2 ELSE e.key END,
+           e.value
+         )
+         FROM jsonb_each(p.tags) AS e
+       )
+       WHERE EXISTS (
+         SELECT 1 FROM jsonb_object_keys(p.tags) AS k(key)
+         WHERE LOWER(k.key) = LOWER($1)
+       )`,
+      [oldName, value.name],
+    );
+  });
+
+  // product responses carry the tag's name and colours (tag_details)
+  await invalidateCache(CACHE_TAGS.PRODUCT_TAGS, CACHE_TAGS.PRODUCTS);
+  httpResponse(res, 200, "Tag Updated", updated);
 });
 
 export const deleteProductTag = asyncErrorHandler(async (req, res) => {

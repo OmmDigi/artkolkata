@@ -19,6 +19,29 @@ export const PRODUCT_PRICE_JOIN = `
 export const MIN_PRICE_EXPR = "COALESCE(vp.min_price, p.price)";
 export const MAX_PRICE_EXPR = "COALESCE(vp.max_price, p.price)";
 
+/**
+ * The product's tags with the pill colours from the product_tags catalogue:
+ * [{ name, bg_color, text_color }], in the same order as the keys of p.tags.
+ * p.tags only holds the names, and stays as it is for the code that reads it.
+ * Needs `products p` in the query; reads no join of its own.
+ */
+export const TAG_DETAILS_EXPR = `(
+  SELECT COALESCE(
+    JSON_AGG(
+      JSON_BUILD_OBJECT(
+        'name', pt.name,
+        'bg_color', pt.bg_color,
+        'text_color', pt.text_color
+      )
+      ORDER BY t.position
+    ),
+    '[]'::json
+  )
+  FROM jsonb_object_keys(COALESCE(p.tags, '{}'::jsonb))
+    WITH ORDINALITY AS t(name, position)
+  JOIN product_tags pt ON LOWER(pt.name) = LOWER(t.name)
+)`;
+
 export interface IProductFilter {
   where: string;
   values: any[];

@@ -6,6 +6,7 @@ import {
   MAX_PRICE_EXPR,
   MIN_PRICE_EXPR,
   PRODUCT_PRICE_JOIN,
+  TAG_DETAILS_EXPR,
 } from "../services/productFilter.service";
 import { CustomRequest } from "../types";
 import { doValidate } from "../utils/doValidate";
@@ -43,6 +44,7 @@ const readWishlist = async (
         p.slug,
         p.position,
         p.tags,
+        ${TAG_DETAILS_EXPR} AS tag_details,
         w.id AS wishlist_id,
         w.created_at AS added_at,
         c.slug AS category_slug,
