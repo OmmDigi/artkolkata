@@ -205,7 +205,7 @@ const ProductPage = () => {
     queryKey: ["Most Popular Products"],
     queryFn: () =>
       getRequest<{ data: ApiProduct[] }>(
-        `/api/v1/products?tag=${encodeURI("Best Seller")}&variants=true&limit=-1`,
+        `/api/v1/products?search=${encodeURI("Most Popular")}&variants=true&limit=-1`,
       ),
   });
   const { data: primaryVideo = null } = useQuery({
@@ -739,14 +739,14 @@ const ProductPage = () => {
                       : 0;
 
                   const weightKg = parseFloat(fullProduct?.weight_kg ?? "0");
-                  const lengthCm = parseFloat(fullProduct?.length_cm ?? "0");
-                  const breadthCm = parseFloat(fullProduct?.breadth_cm ?? "0");
-                  const heightCm = parseFloat(fullProduct?.height_cm ?? "0");
+                  const lengthCm = parseFloat(fullProduct?.length_in ?? "0");
+                  const breadthCm = parseFloat(fullProduct?.breadth_in ?? "0");
+                  const heightCm = parseFloat(fullProduct?.height_in ?? "0");
 
                   const dimensionParts = [
-                    lengthCm > 0 ? `L:${lengthCm} cm` : null,
-                    breadthCm > 0 ? `B:${breadthCm} cm` : null,
-                    heightCm > 0 ? `H:${heightCm} cm` : null,
+                    lengthCm > 0 ? `L - ${lengthCm} In` : null,
+                    breadthCm > 0 ? `B - ${breadthCm} In` : null,
+                    heightCm > 0 ? `H - ${heightCm} In` : null,
                   ].filter(Boolean);
                   const weightLabel = weightKg > 0 ? `${weightKg} kg` : null;
 

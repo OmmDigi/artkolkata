@@ -8,6 +8,7 @@ import { useQuery } from "@tanstack/react-query";
 import { getRequest } from "@/lib/fetcher";
 import ProductCard, {
   extractFirstFourTags,
+  TagDetail,
 } from "@/Component1/trending/ProductCard";
 
 export { ProductCard };
@@ -22,6 +23,7 @@ export interface Product {
   originalPrice: number;
   tag?: string;
   tags?: string[];
+  tag_details?: TagDetail[];
   product_variants: any[];
 }
 
@@ -48,6 +50,7 @@ export interface ApiProduct {
   category_id?: string | number;
   tag?: string;
   tags?: string[] | Record<string, boolean>;
+  tag_details?: TagDetail[];
   variants?: any[];
 }
 
@@ -74,6 +77,7 @@ export const mapApiProduct = (item: ApiProduct): Product => {
     originalPrice,
     tag: item.tag || tags[0] || undefined,
     tags,
+    tag_details: item.tag_details,
     product_variants: item.variants || [],
   };
 };

@@ -18,8 +18,13 @@ export default async function Home() {
       <HeroSection />
       <Marquee />
       <CategoryShowcase />
+      <div className="block md:hidden">
+        <VideoSection video={primaryVideo} />
+      </div>
       <ShopSection />
-      <VideoSection video={primaryVideo} />
+      <div className="md:block hidden">
+        <VideoSection video={primaryVideo} />
+      </div>
       <WatchOnYouTube videos={videos} />
       <ProductEnquiryForm />
     </>

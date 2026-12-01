@@ -4,7 +4,7 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import { ChevronLeft, ChevronRight, LayoutGrid } from "lucide-react";
 import { getRequest } from "@/lib/fetcher";
 import CustomImage from "@/Component1/CustomImage";
 import { processImageUrl } from "@/lib/utils";
@@ -142,17 +142,19 @@ export default function CategoryBar() {
           onMouseLeave={stopDragging}
           className="flex items-start gap-1 sm:gap-6 md:gap-7 overflow-x-auto scrollbar-hide select-none cursor-grab active:cursor-grabbing"
         >
-          {isLoading
-            ? Array.from({ length: 10 }).map((_, idx) => (
-                <div
-                  key={idx}
-                  className="flex flex-col items-center shrink-0 w-20 sm:w-24 md:w-28 animate-pulse"
-                >
-                  <div className="w-14 h-14 sm:w-16 sm:h-16 md:w-[70px] md:h-[70px] rounded-full bg-gray-200" />
-                  <div className="mt-2 h-3 w-16 rounded bg-gray-200" />
-                </div>
-              ))
-            : categories.map((category) => {
+          {isLoading ? (
+            Array.from({ length: 10 }).map((_, idx) => (
+              <div
+                key={idx}
+                className="flex flex-col items-center shrink-0 w-20 sm:w-24 md:w-28 animate-pulse"
+              >
+                <div className="w-14 h-14 sm:w-16 sm:h-16 md:w-[70px] md:h-[70px] rounded-full bg-gray-200" />
+                <div className="mt-2 h-3 w-16 rounded bg-gray-200" />
+              </div>
+            ))
+          ) : (
+            <>
+              {categories.map((category) => {
                 const categoryName = category.name || "Category";
                 const categorySlug =
                   category.slug ||
@@ -186,6 +188,21 @@ export default function CategoryBar() {
                   </Link>
                 );
               })}
+              <Link
+                href="/product"
+                onClick={handleLinkClick}
+                draggable={false}
+                className="group flex flex-col items-center shrink-0 w-16 sm:w-24 md:w-28"
+              >
+                <div className="w-14 h-14 sm:w-16 sm:h-16 md:w-[70px] md:h-[70px] rounded-full overflow-hidden bg-gray-50 border border-gray-200 shadow-xs flex items-center justify-center transition-all duration-200 group-hover:border-[#e6640d] group-hover:shadow-md">
+                  <LayoutGrid className="w-6 h-6 sm:w-7 sm:h-7 text-gray-700 group-hover:text-[#e6640d] transition-colors" />
+                </div>
+                <span className="mt-1.5 text-center text-[11px] sm:text-xs font-medium text-gray-800 leading-tight line-clamp-2 group-hover:text-[#e6640d] transition-colors">
+                  All
+                </span>
+              </Link>
+            </>
+          )}
         </div>
 
         {/* Right Arrow */}

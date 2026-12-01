@@ -8,6 +8,12 @@ import { useCartStore } from "@/store/useCartStore";
 import Image from "next/image";
 import { processImageUrl } from "@/lib/utils";
 
+export interface TagDetail {
+  name: string;
+  bg_color?: string;
+  text_color?: string;
+}
+
 const TAG_PILL_STYLES = [
   "bg-[#FFE46B] text-[#6B3F00]",
   "bg-[#BFE3FF] text-[#0B3C75]",
@@ -16,6 +22,12 @@ const TAG_PILL_STYLES = [
 ];
 
 export function extractFirstFourTags(product: any): string[] {
+  if (Array.isArray(product?.tag_details) && product.tag_details.length > 0) {
+    return product.tag_details
+      .map((t: any) => t?.name)
+      .filter(Boolean)
+      .slice(0, 4);
+  }
   if (Array.isArray(product?.tags)) {
     return product.tags.filter(Boolean).slice(0, 4);
   }
@@ -26,6 +38,20 @@ export function extractFirstFourTags(product: any): string[] {
       .slice(0, 4);
   }
   return product?.tag ? [product.tag] : [];
+}
+
+function extractFirstFourTagDetails(product: any): TagDetail[] {
+  if (Array.isArray(product?.tag_details) && product.tag_details.length > 0) {
+    return product.tag_details
+      .filter((t: any) => Boolean(t?.name))
+      .slice(0, 3)
+      .map((t: any) => ({
+        name: String(t.name),
+        bg_color: t.bg_color || undefined,
+        text_color: t.text_color || undefined,
+      }));
+  }
+  return extractFirstFourTags(product).map((label) => ({ name: label }));
 }
 
 const ProductCard = ({
@@ -58,7 +84,7 @@ const ProductCard = ({
     product?.variants?.[0] || product?.product_variants?.[0] || null;
   const inCart = isInCart(productId, firstVariant?.id || null);
   const inWishlist = isInWishlist(productId);
-  const displayTags = extractFirstFourTags(product);
+  const displayTagDetails = extractFirstFourTagDetails(product);
   const numericPrice = Number(resolvedPrice ?? 0);
   const numericComparePrice = Number(
     comparePrice ??
@@ -109,16 +135,33 @@ const ProductCard = ({
     >
       {/* IMAGE CONTAINER */}
       <div className="relative bg-gray-100 overflow-hidden h-auto">
-        {displayTags.length > 0 && (
+        {displayTagDetails.length > 0 && (
           <div className="absolute top-1.5 left-1.5 sm:top-2 sm:left-2 z-20 flex flex-col items-start gap-1 max-w-[calc(100%-0.75rem)] pointer-events-none">
-            {displayTags.map((tagLabel, idx) => (
-              <span
-                key={tagLabel}
-                className={`${TAG_PILL_STYLES[idx % TAG_PILL_STYLES.length]} px-2 py-0.5 sm:px-2.5 sm:py-0.5 text-[9px] sm:text-[11px] font-bold rounded-full shadow-sm leading-tight max-w-full truncate`}
-              >
-                {tagLabel}
-              </span>
-            ))}
+            {displayTagDetails.map((tagItem, idx) => {
+              const hasCustomColors = Boolean(
+                tagItem.bg_color || tagItem.text_color,
+              );
+              return (
+                <span
+                  key={`${tagItem.name}-${idx}`}
+                  style={
+                    hasCustomColors
+                      ? {
+                          backgroundColor: tagItem.bg_color || undefined,
+                          color: tagItem.text_color || undefined,
+                        }
+                      : undefined
+                  }
+                  className={`${
+                    hasCustomColors
+                      ? ""
+                      : TAG_PILL_STYLES[idx % TAG_PILL_STYLES.length]
+                  } px-2 py-0.5 sm:px-2.5 sm:py-0.5 text-[9px] sm:text-[11px] font-bold rounded-full shadow-sm leading-tight max-w-full truncate`}
+                >
+                  {tagItem.name}
+                </span>
+              );
+            })}
           </div>
         )}
 
