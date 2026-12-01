@@ -907,6 +907,12 @@ WHERE trim(t.tag) <> ''
 ORDER BY LOWER(t.tag), t.tag
 ON CONFLICT DO NOTHING;
 
+-- Each tag's pill colours, shared by every product carrying it. Lowercase
+-- hex, as <input type="color"> gives it. Existing tags, and the ones
+-- syncProductTags creates from a product save, start on this yellow.
+ALTER TABLE product_tags ADD COLUMN IF NOT EXISTS bg_color VARCHAR(7) NOT NULL DEFAULT '#ffe46b';
+ALTER TABLE product_tags ADD COLUMN IF NOT EXISTS text_color VARCHAR(7) NOT NULL DEFAULT '#6b3f00';
+
 -- ============================================================
 -- BLOG AUTHORS
 --

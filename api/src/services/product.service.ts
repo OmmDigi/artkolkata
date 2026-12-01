@@ -4,6 +4,17 @@ import { Role } from "../types";
 import { doTransition } from "../utils/doTransition";
 import { ErrorHandler } from "../utils/ErrorHandler";
 import { isNumber } from "../utils/isNumber";
+import { TAG_DETAILS_EXPR } from "./productFilter.service";
+
+const CM_PER_INCH = 2.54;
+
+// Dimensions are stored in cm, the unit the couriers are sent, but the CMS
+// edits them in inches, so the single product carries both. Two decimals, as
+// a string, the same shape as the DECIMAL cm columns: 10 cm -> "3.94".
+const cmToInch = (cm: string | number | null) => {
+  const parsed = parseFloat(String(cm));
+  return Number.isFinite(parsed) ? (parsed / CM_PER_INCH).toFixed(2) : null;
+};
 
 export const getSingleProduct = async (productIdSlug: any, userRole : Role) => {
 
@@ -34,8 +45,9 @@ export const getSingleProduct = async (productIdSlug: any, userRole : Role) => {
           WHERE status = ${REVIEW_STATUS_APPROVED}
           GROUP BY product_id
         )
-        SELECT 
+        SELECT
           p.*,
+          ${TAG_DETAILS_EXPR} AS tag_details,
           c.slug AS category_slug,
           COALESCE(JSON_AGG(pi ORDER BY pi.position ASC) FILTER (WHERE pi.id IS NOT NULL), '[]'::json) AS images,
           MAX(pr.rating) AS rating,
@@ -56,6 +68,10 @@ export const getSingleProduct = async (productIdSlug: any, userRole : Role) => {
 
     const product = productResult.rows[0];
     const productId = product.id;
+
+    product.length_in = cmToInch(product.length_cm);
+    product.breadth_in = cmToInch(product.breadth_cm);
+    product.height_in = cmToInch(product.height_cm);
 
     // 2. Get options with their values
     const optionsResult = await client.query(

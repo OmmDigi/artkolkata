@@ -26,9 +26,44 @@ import type {
 } from "@/types";
 import { createSlug } from "@/utils/createSlug";
 import type { OutputData } from "@editorjs/editorjs";
-import { MoveLeft, Plus, X } from "lucide-react";
+import { Check, MoveLeft, Pencil, Plus, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
+
+// Products store their dimensions in cm, because the couriers (Bigship,
+// Shiprocket) are sent cm, but staff enter them in inches here. The API sends
+// both units (length_cm and length_in, ...).
+const CM_PER_INCH = 2.54;
+// a new product starts at the API's default of 10 cm a side
+const DEFAULT_DIMENSION = { cm: "10", inch: "3.94" };
+const DIMENSIONS = ["length", "breadth", "height"] as const;
+
+// a new tag's colours until the admin picks others, the same as the API's
+const DEFAULT_TAG_COLORS = { bg_color: "#ffe46b", text_color: "#6b3f00" };
+
+// The one tag form under the chips: with an id it edits that tag, without one
+// it creates a new tag.
+type TagForm = Omit<IProductTag, "id"> & { id: number | null };
+const EMPTY_TAG_FORM: TagForm = { id: null, name: "", ...DEFAULT_TAG_COLORS };
+
+function TagColorInput(props: {
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+}) {
+  // no name attribute, so the product form's FormData never picks it up
+  return (
+    <label className="flex items-center gap-1.5 text-sm text-gray-600 cursor-pointer">
+      <input
+        type="color"
+        value={props.value}
+        onChange={(e) => props.onChange(e.target.value)}
+        className="h-8 w-9 cursor-pointer rounded border border-gray-300 bg-white p-0.5"
+      />
+      {props.label}
+    </label>
+  );
+}
 
 export default function SingleProduct() {
   const params = useParams();
@@ -52,7 +87,9 @@ export default function SingleProduct() {
   const [subCategoryList, setSubCategoryList] = useState<ISubCategory[]>([]);
   const [productSlug, setProductSlug] = useState<string | null>(null);
   const [productTags, setProductTags] = useState<string[]>([]);
-  const [newTag, setNewTag] = useState("");
+  const [tagForm, setTagForm] = useState<TagForm>(EMPTY_TAG_FORM);
+  const isEditingTag = tagForm.id !== null;
+  const tagNameInputRef = useRef<HTMLInputElement>(null);
   // the other products this one contains, when it is a combo
   const [bundleItems, setBundleItems] = useState<IProductBundleItem[]>([]);
 
@@ -64,7 +101,7 @@ export default function SingleProduct() {
   const { mutate: mutateTag, isLoading: isTagMutating } = useDoMutation();
 
   const handleAddTag = () => {
-    const name = newTag.trim();
+    const name = tagForm.name.trim();
 
     if (name === "") return;
 
@@ -77,14 +114,18 @@ export default function SingleProduct() {
       setProductTags((prev) =>
         prev.includes(existing.name) ? prev : [...prev, existing.name],
       );
-      setNewTag("");
+      setTagForm(EMPTY_TAG_FORM);
       return;
     }
 
     mutateTag({
       apiPath: "/api/v1/products/tags",
       method: "post",
-      formData: { name },
+      formData: {
+        name,
+        bg_color: tagForm.bg_color,
+        text_color: tagForm.text_color,
+      },
       onSuccess(data) {
         const created = data.data as IProductTag | null;
         const createdName = created?.name ?? name;
@@ -92,10 +133,51 @@ export default function SingleProduct() {
         setProductTags((prev) =>
           prev.includes(createdName) ? prev : [...prev, createdName],
         );
-        setNewTag("");
+        setTagForm(EMPTY_TAG_FORM);
         refetchProductTags();
       },
     });
+  };
+
+  const handleUpdateTag = () => {
+    const { id, bg_color, text_color } = tagForm;
+    const name = tagForm.name.trim();
+
+    if (id === null || name === "") return;
+
+    const oldName = productTagData.find((tag) => tag.id === id)?.name;
+
+    mutateTag({
+      apiPath: "/api/v1/products/tags",
+      method: "put",
+      id,
+      formData: { name, bg_color, text_color },
+      onSuccess(data) {
+        const savedName = (data.data as IProductTag | null)?.name ?? name;
+
+        // the API renamed the tag on every saved product, but this form still
+        // holds the old name and would put it back on the next product save
+        if (oldName && oldName !== savedName) {
+          setProductTags((prev) =>
+            prev.map((t) =>
+              t.toLowerCase() === oldName.toLowerCase() ? savedName : t,
+            ),
+          );
+        }
+
+        setTagForm(EMPTY_TAG_FORM);
+        refetchProductTags();
+      },
+    });
+  };
+
+  const handleSubmitTag = () =>
+    isEditingTag ? handleUpdateTag() : handleAddTag();
+
+  // loads the tag into the form, which then saves it instead of creating one
+  const handleEditTag = (tag: IProductTag) => {
+    setTagForm({ ...tag });
+    tagNameInputRef.current?.focus();
   };
 
   const handleDeleteTag = (tag: IProductTag) => {
@@ -112,6 +194,7 @@ export default function SingleProduct() {
       id: tag.id,
       onSuccess() {
         setProductTags((prev) => prev.filter((t) => t !== tag.name));
+        setTagForm((prev) => (prev.id === tag.id ? EMPTY_TAG_FORM : prev));
         refetchProductTags();
       },
     });
@@ -185,6 +268,29 @@ export default function SingleProduct() {
       if (key.includes("image")) continue;
       if (value.toString() == "") continue;
       payload[key] = value;
+    }
+
+    // The inch fields go to the API as cm. A field left as it loaded keeps its
+    // stored cm: converting the rounded inch figure back would drift
+    // (10 cm -> 3.94 in -> 10.01 cm), and shipping rounds box edges up to the
+    // next whole cm, so that 0.01 would add a full cm on every re-save.
+    for (const dimension of DIMENSIONS) {
+      const inchKey = `${dimension}_in`;
+      const inches = payload[inchKey];
+      delete payload[inchKey];
+      if (inches === undefined) continue;
+
+      const product = productData[0];
+      const loadedInches =
+        product?.[`${dimension}_in` as const] ?? DEFAULT_DIMENSION.inch;
+      const storedCm =
+        product?.[`${dimension}_cm` as const] ?? DEFAULT_DIMENSION.cm;
+      const isUnchanged =
+        parseFloat(String(inches)) === parseFloat(loadedInches);
+
+      payload[`${dimension}_cm`] = isUnchanged
+        ? storedCm
+        : parseFloat((parseFloat(String(inches)) * CM_PER_INCH).toFixed(2));
     }
 
     if (
@@ -535,11 +641,20 @@ export default function SingleProduct() {
                       return (
                         <div
                           key={tag.id}
+                          // the tag's own colours, as the website shows it;
+                          // a ring and a tick mark the ones on this product
+                          style={{
+                            backgroundColor: tag.bg_color,
+                            color: tag.text_color,
+                          }}
                           className={cn(
-                            "group flex items-center rounded-full border text-sm transition-colors",
+                            "group flex max-w-full items-center rounded-full text-sm transition-opacity",
                             isSelected
-                              ? "bg-green-600 text-white border-green-600"
-                              : "bg-white text-gray-700 border-gray-300 hover:border-green-600",
+                              ? "ring-2 ring-green-600 ring-offset-1"
+                              : "opacity-50 hover:opacity-100",
+                            // the tag loaded into the form below
+                            tagForm.id === tag.id &&
+                              "opacity-100 outline-2 outline-dashed outline-offset-4 outline-gray-500",
                           )}
                         >
                           <button
@@ -551,9 +666,20 @@ export default function SingleProduct() {
                                   : [...prev, tag.name],
                               )
                             }
-                            className="px-3 py-1 cursor-pointer"
+                            className="flex min-w-0 items-center gap-1 pl-3 pr-1 py-1 cursor-pointer"
                           >
-                            {tag.name}
+                            {isSelected && (
+                              <Check size={13} className="shrink-0" />
+                            )}
+                            <span className="truncate">{tag.name}</span>
+                          </button>
+                          <button
+                            type="button"
+                            title="Edit this tag"
+                            onClick={() => handleEditTag(tag)}
+                            className="px-1 opacity-0 group-hover:opacity-70 hover:opacity-100 cursor-pointer"
+                          >
+                            <Pencil size={12} />
                           </button>
                           <button
                             type="button"
@@ -569,29 +695,85 @@ export default function SingleProduct() {
                     })}
                   </div>
 
-                  <div className="flex items-center gap-2">
+                  <div className="grid gap-2.5 rounded-md border border-gray-200 p-3">
                     <Input
-                      value={newTag}
+                      ref={tagNameInputRef}
+                      value={tagForm.name}
                       maxLength={50}
-                      placeholder="Create a new tag"
-                      onChange={(e) => setNewTag(e.currentTarget.value)}
+                      placeholder={
+                        isEditingTag ? "Tag name" : "Create a new tag"
+                      }
+                      onChange={(e) =>
+                        setTagForm({ ...tagForm, name: e.currentTarget.value })
+                      }
                       // the product form wraps this input, so Enter here would
-                      // save the whole product instead of adding the tag
+                      // save the whole product instead of the tag
                       onKeyDown={(e) => {
                         if (e.key !== "Enter") return;
                         e.preventDefault();
-                        handleAddTag();
+                        handleSubmitTag();
                       }}
                     />
-                    <button
-                      type="button"
-                      disabled={isTagMutating || newTag.trim() === ""}
-                      onClick={handleAddTag}
-                      className="flex items-center gap-1 rounded-md border border-gray-300 px-3 h-9 text-sm cursor-pointer hover:border-green-600 disabled:cursor-not-allowed disabled:opacity-50"
-                    >
-                      <Plus size={14} />
-                      Add
-                    </button>
+                    {/* stacked at the left edge: a picker further right in
+                        this narrow column opens the browser's colour popup
+                        off screen */}
+                    <div className="flex flex-col items-start gap-2">
+                      <TagColorInput
+                        label="Background"
+                        value={tagForm.bg_color}
+                        onChange={(bg_color) =>
+                          setTagForm({ ...tagForm, bg_color })
+                        }
+                      />
+                      <TagColorInput
+                        label="Text"
+                        value={tagForm.text_color}
+                        onChange={(text_color) =>
+                          setTagForm({ ...tagForm, text_color })
+                        }
+                      />
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span
+                        className="max-w-full truncate rounded-full px-3 py-1 text-sm"
+                        style={{
+                          backgroundColor: tagForm.bg_color,
+                          color: tagForm.text_color,
+                        }}
+                      >
+                        {tagForm.name.trim() || "Preview"}
+                      </span>
+                      <div className="ml-auto flex items-center gap-2">
+                        {isEditingTag && (
+                          <button
+                            type="button"
+                            onClick={() => setTagForm(EMPTY_TAG_FORM)}
+                            className="rounded-md border border-gray-300 px-3 h-9 text-sm cursor-pointer hover:border-gray-500"
+                          >
+                            Cancel
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          disabled={isTagMutating || tagForm.name.trim() === ""}
+                          onClick={handleSubmitTag}
+                          className="flex items-center gap-1 rounded-md border border-gray-300 px-3 h-9 text-sm cursor-pointer hover:border-green-600 disabled:cursor-not-allowed disabled:opacity-50"
+                        >
+                          {isEditingTag ? (
+                            <Check size={14} />
+                          ) : (
+                            <Plus size={14} />
+                          )}
+                          {isEditingTag ? "Update" : "Add"}
+                        </button>
+                      </div>
+                    </div>
+                    {isEditingTag && (
+                      <p className="text-xs text-gray-500">
+                        The new name and colours apply to every product that
+                        uses this tag.
+                      </p>
+                    )}
                   </div>
                   {productTags.length > 0 && (
                     <p className="text-xs text-gray-500">
@@ -630,27 +812,39 @@ export default function SingleProduct() {
                 />
                 <LabelInput
                   required
-                  name="length_cm"
-                  label="Length (CM) *"
-                  placeholder="10"
+                  name="length_in"
+                  label="Length (INCH) *"
+                  placeholder="3.94"
                   type="number"
-                  defaultValue={productData[0]?.length_cm ?? "10"}
+                  step="0.01"
+                  min="0.01"
+                  defaultValue={
+                    productData[0]?.length_in ?? DEFAULT_DIMENSION.inch
+                  }
                 />
                 <LabelInput
                   required
-                  name="breadth_cm"
-                  label="Breadth (CM) *"
-                  placeholder="10"
+                  name="breadth_in"
+                  label="Breadth (INCH) *"
+                  placeholder="3.94"
                   type="number"
-                  defaultValue={productData[0]?.breadth_cm ?? "10"}
+                  step="0.01"
+                  min="0.01"
+                  defaultValue={
+                    productData[0]?.breadth_in ?? DEFAULT_DIMENSION.inch
+                  }
                 />
                 <LabelInput
                   required
-                  name="height_cm"
-                  label="Height (CM) *"
-                  placeholder="10"
+                  name="height_in"
+                  label="Height (INCH) *"
+                  placeholder="3.94"
                   type="number"
-                  defaultValue={productData[0]?.height_cm ?? "10"}
+                  step="0.01"
+                  min="0.01"
+                  defaultValue={
+                    productData[0]?.height_in ?? DEFAULT_DIMENSION.inch
+                  }
                 />
               </Section>
             </div>
