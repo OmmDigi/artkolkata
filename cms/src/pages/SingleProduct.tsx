@@ -30,6 +30,14 @@ import { MoveLeft, Plus, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 
+// Products store their dimensions in cm, because the couriers (Bigship,
+// Shiprocket) are sent cm, but staff enter them in inches here. The API sends
+// both units (length_cm and length_in, ...).
+const CM_PER_INCH = 2.54;
+// a new product starts at the API's default of 10 cm a side
+const DEFAULT_DIMENSION = { cm: "10", inch: "3.94" };
+const DIMENSIONS = ["length", "breadth", "height"] as const;
+
 export default function SingleProduct() {
   const params = useParams();
   const isNewProduct = params?.id == "new";
@@ -185,6 +193,29 @@ export default function SingleProduct() {
       if (key.includes("image")) continue;
       if (value.toString() == "") continue;
       payload[key] = value;
+    }
+
+    // The inch fields go to the API as cm. A field left as it loaded keeps its
+    // stored cm: converting the rounded inch figure back would drift
+    // (10 cm -> 3.94 in -> 10.01 cm), and shipping rounds box edges up to the
+    // next whole cm, so that 0.01 would add a full cm on every re-save.
+    for (const dimension of DIMENSIONS) {
+      const inchKey = `${dimension}_in`;
+      const inches = payload[inchKey];
+      delete payload[inchKey];
+      if (inches === undefined) continue;
+
+      const product = productData[0];
+      const loadedInches =
+        product?.[`${dimension}_in` as const] ?? DEFAULT_DIMENSION.inch;
+      const storedCm =
+        product?.[`${dimension}_cm` as const] ?? DEFAULT_DIMENSION.cm;
+      const isUnchanged =
+        parseFloat(String(inches)) === parseFloat(loadedInches);
+
+      payload[`${dimension}_cm`] = isUnchanged
+        ? storedCm
+        : parseFloat((parseFloat(String(inches)) * CM_PER_INCH).toFixed(2));
     }
 
     if (
@@ -630,27 +661,39 @@ export default function SingleProduct() {
                 />
                 <LabelInput
                   required
-                  name="length_cm"
-                  label="Length (CM) *"
-                  placeholder="10"
+                  name="length_in"
+                  label="Length (INCH) *"
+                  placeholder="3.94"
                   type="number"
-                  defaultValue={productData[0]?.length_cm ?? "10"}
+                  step="0.01"
+                  min="0.01"
+                  defaultValue={
+                    productData[0]?.length_in ?? DEFAULT_DIMENSION.inch
+                  }
                 />
                 <LabelInput
                   required
-                  name="breadth_cm"
-                  label="Breadth (CM) *"
-                  placeholder="10"
+                  name="breadth_in"
+                  label="Breadth (INCH) *"
+                  placeholder="3.94"
                   type="number"
-                  defaultValue={productData[0]?.breadth_cm ?? "10"}
+                  step="0.01"
+                  min="0.01"
+                  defaultValue={
+                    productData[0]?.breadth_in ?? DEFAULT_DIMENSION.inch
+                  }
                 />
                 <LabelInput
                   required
-                  name="height_cm"
-                  label="Height (CM) *"
-                  placeholder="10"
+                  name="height_in"
+                  label="Height (INCH) *"
+                  placeholder="3.94"
                   type="number"
-                  defaultValue={productData[0]?.height_cm ?? "10"}
+                  step="0.01"
+                  min="0.01"
+                  defaultValue={
+                    productData[0]?.height_in ?? DEFAULT_DIMENSION.inch
+                  }
                 />
               </Section>
             </div>

@@ -188,6 +188,10 @@ export interface IProducts {
   length_cm: string;
   breadth_cm: string;
   height_cm: string;
+  // the cm columns converted by the API, which the product form edits
+  length_in: string | null;
+  breadth_in: string | null;
+  height_in: string | null;
   meta_title: string | null;
   meta_description: string | null;
   status: number;
