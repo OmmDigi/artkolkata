@@ -165,8 +165,9 @@ export default function Footer() {
               />
             </Link>
             <p className="text-gray-400 text-sm leading-relaxed mb-6">
-              A sophisticated e-commerce template designed for modern and
-              minimalist brands.
+              Crafting Quality Moulds Since 2015. Explore our wide range of
+              premium FRP moulds for architectural, decorative and concrete
+              casting applications
             </p>
             <Link
               href="/contact"
